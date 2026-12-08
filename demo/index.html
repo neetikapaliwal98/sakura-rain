@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>sakura-rain — cherry blossom petals for any website</title>
+  <meta name="description" content="A tiny, dependency-free canvas effect that rains sakura petals over your site. Works with plain JavaScript and React." />
+  <style>
+    :root {
+      --ink: #15101f;
+      --plum: #2b1634;
+      --blush: #ffc2d1;
+      --rose: #ff8fab;
+      --paper: #fff3f6;
+      --glass: rgba(255, 255, 255, 0.07);
+      --line: rgba(255, 255, 255, 0.14);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      color: var(--paper);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(60vmax 60vmax at 85% 8%, rgba(255, 143, 171, 0.18), transparent 60%),
+        radial-gradient(70vmax 70vmax at 10% 100%, rgba(120, 80, 200, 0.22), transparent 60%),
+        linear-gradient(180deg, var(--ink), var(--plum));
+      background-attachment: fixed;
+      overflow: hidden;
+    }
+    .moon {
+      position: fixed; top: 7vh; right: 9vw;
+      width: clamp(70px, 9vmax, 130px); aspect-ratio: 1; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fff7f9, #ffdbe5 60%, #f7b8cb);
+      box-shadow: 0 0 80px 18px rgba(255, 194, 209, 0.28);
+      opacity: 0.92; transition: opacity 0.8s;
+    }
+
+    /* the drawn blossom scene sits behind everything and fades in */
+    #scene {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      opacity: 0; transition: opacity 0.8s;
+      /* the script sets --bg to your picture (bg.jpg or bg.png next to this file) */
+      background-image:
+        linear-gradient(180deg, rgba(21, 10, 32, 0.50) 0%, rgba(21, 10, 32, 0.30) 45%, rgba(21, 10, 32, 0.45) 100%),
+        var(--bg, linear-gradient(180deg, #b8a5e0, #ffc4b6 60%, #6b4a78));
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+    body.blossom #scene { opacity: 1; }
+    body.blossom .moon { opacity: 0; }
+
+    main {
+      position: relative; z-index: 1;
+      min-height: 100%;
+      display: grid; place-content: center; justify-items: center;
+      gap: 1.1rem; padding: 2rem 1.25rem 9rem; text-align: center;
+    }
+    .eyebrow { letter-spacing: 0.32em; text-transform: uppercase; font-size: 0.78rem; color: var(--blush); opacity: 0.9; }
+    h1 {
+      margin: 0;
+      font: 400 clamp(2.8rem, 10vw, 6.4rem)/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      letter-spacing: -0.01em;
+    }
+    h1 span { color: var(--rose); font-style: italic; }
+    .lede { max-width: 34rem; margin: 0; color: rgba(255, 243, 246, 0.78); }
+    .cmd {
+      display: inline-flex; align-items: center; gap: 0.9rem;
+      margin-top: 0.4rem; padding: 0.7rem 0.75rem 0.7rem 1.2rem;
+      background: rgba(10, 6, 18, 0.55); border: 1px solid var(--line); border-radius: 999px;
+      font: 500 clamp(0.95rem, 2.6vw, 1.15rem) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      backdrop-filter: blur(8px);
+    }
+    .cmd .prompt { color: var(--rose); }
+    button {
+      font: inherit; color: inherit; cursor: pointer;
+      background: var(--glass); border: 1px solid var(--line); border-radius: 999px;
+      padding: 0.35rem 0.95rem; transition: background 0.2s, transform 0.1s;
+    }
+    button:hover { background: rgba(255, 255, 255, 0.14); }
+    button:active { transform: scale(0.97); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+    button[aria-pressed="true"] { background: rgba(255, 143, 171, 0.28); border-color: rgba(255, 143, 171, 0.7); }
+    .hint { font-size: 0.85rem; color: rgba(255, 243, 246, 0.55); margin: 0; }
+
+    .panel {
+      position: fixed; left: 1.25rem; bottom: 1.25rem; z-index: 10000;
+      width: min(21rem, calc(100vw - 2.5rem));
+      padding: 1rem 1.1rem 1.1rem;
+      /* keeps its own dark look in both scenes */
+      --blush: #ffc2d1; --rose: #ff8fab; --paper: #fff3f6;
+      color: #fff3f6; text-shadow: none;
+      background: rgba(14, 9, 24, 0.7); border: 1px solid var(--line); border-radius: 18px;
+      backdrop-filter: blur(14px);
+    }
+    .panel h2 { margin: 0 0 0.6rem; font-size: 0.78rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--blush); font-weight: 600; }
+    .row { display: grid; grid-template-columns: 4.4rem 1fr 2.6rem; align-items: center; gap: 0.6rem; margin: 0.35rem 0; font-size: 0.9rem; }
+    .row output { text-align: right; color: var(--blush); font-variant-numeric: tabular-nums; }
+    input[type="range"] { width: 100%; accent-color: var(--rose); }
+    .btns { display: flex; gap: 0.5rem; margin-top: 0.8rem; flex-wrap: wrap; }
+    .btns + .btns { margin-top: 0.5rem; }
+    @media (max-width: 560px) {
+      .eyebrow { letter-spacing: 0.18em; font-size: 0.7rem; }
+      .panel { left: 0.75rem; right: 0.75rem; bottom: 0.75rem; width: auto; }
+      main { padding-bottom: 16rem; }
+    }
+  </style>
+</head>
+<body>
+  <div id="scene" aria-hidden="true"></div>
+  <div class="moon" aria-hidden="true"></div>
+
+  <main>
+    <div class="eyebrow">open source · tiny · no dependencies</div>
+    <h1>sakura<span>-rain</span></h1>
+    <p class="lede">Cherry blossom petals that drift across any website. Plain JavaScript or React, about 4&nbsp;KB gzipped.</p>
+    <div class="cmd" role="group" aria-label="Install command">
+      <span><span class="prompt">$</span> npm install sakura-rain</span>
+      <button id="copy" type="button">Copy</button>
+    </div>
+    <p class="hint">Move your mouse across the page to stir the wind.</p>
+  </main>
+
+  <section class="panel" aria-label="Playground">
+    <h2>Playground</h2>
+    <label class="row"><span>Petals</span><input id="count" type="range" min="0" max="300" step="5" value="80" /><output id="count-o">80</output></label>
+    <label class="row"><span>Speed</span><input id="speed" type="range" min="0" max="3" step="0.1" value="1" /><output id="speed-o">1</output></label>
+    <label class="row"><span>Wind</span><input id="wind" type="range" min="-1" max="1" step="0.05" value="0.2" /><output id="wind-o">0.2</output></label>
+    <label class="row"><span>Size</span><input id="size" type="range" min="8" max="44" step="1" value="26" /><output id="size-o">26</output></label>
+    <div class="btns" role="group" aria-label="Scene">
+      <button id="scene-night" type="button" aria-pressed="true">Night</button>
+      <button id="scene-blossom" type="button" aria-pressed="false">Blossom</button>
+    </div>
+    <div class="btns">
+      <button id="toggle" type="button">Stop</button>
+      <button id="heart" type="button">Use an image</button>
+    </div>
+  </section>
+
+  <!-- the published package from npm; if you are offline, fall back to your local build -->
+  <script src="https://unpkg.com/sakura-rain@0.1.0"></script>
+  <script>window.SakuraRain || document.write('<script src="../dist/sakura-rain.global.js"><\/script>')</script>
+  <script>
+    var PALETTES = {
+      night:   ['#ffb7c9', '#ff9db8', '#ffc9d8', '#f783ac', '#ffe3ec'],
+      // whiter petals read well over a photo of pink trees
+      blossom: ['#ffffff', '#fff3f7', '#ffe3ec', '#ffc9d8', '#ff9db8']
+    }
+    var params = new URLSearchParams(location.search)
+    var scene = params.get('scene') === 'blossom' ? 'blossom' : 'night'
+    var rain = new SakuraRain({ count: 80, wind: 0.2, colors: PALETTES[scene] })
+
+    // Look for the background picture. Found -> open on the Blossom scene.
+    var hasPicture = false
+    ;(function findPicture(names) {
+      var name = names.shift()
+      if (!name) return
+      var img = new Image()
+      img.onload = function () {
+        hasPicture = true
+        document.getElementById('scene').style.setProperty('--bg', "url('" + name + "')")
+        if (params.get('scene') !== 'night') setScene('blossom')
+      }
+      img.onerror = function () { findPicture(names) }
+      img.src = name
+    })(['bg.jpg', 'bg.png'])
+
+    var btnNight = document.getElementById('scene-night')
+    var btnBlossom = document.getElementById('scene-blossom')
+    function setScene(name) {
+      scene = name
+      document.body.classList.toggle('blossom', name === 'blossom')
+      btnNight.setAttribute('aria-pressed', String(name === 'night'))
+      btnBlossom.setAttribute('aria-pressed', String(name === 'blossom'))
+      if (!usingImage) rain.update({ colors: PALETTES[name] })
+    }
+    btnNight.addEventListener('click', function () { setScene('night') })
+    btnBlossom.addEventListener('click', function () { setScene('blossom') })
+
+    // ---- playground controls ------------------------------------------------
+    function bind(id, apply) {
+      var input = document.getElementById(id)
+      var out = document.getElementById(id + '-o')
+      input.addEventListener('input', function () { out.textContent = input.value; apply(Number(input.value)) })
+    }
+    bind('count', function (v) { rain.update({ count: v }) })
+    bind('speed', function (v) { rain.update({ speed: v }) })
+    bind('wind',  function (v) { rain.update({ wind: v }) })
+    bind('size',  function (v) { rain.update({ size: [Math.max(4, v * 0.45), v] }) })
+
+    var toggle = document.getElementById('toggle')
+    toggle.addEventListener('click', function () {
+      if (rain.isRunning) { rain.stop(); toggle.textContent = 'Start' }
+      else { rain.start(); toggle.textContent = 'Stop' }
+    })
+
+    // "your logo, your pet, anything": here, a little heart drawn as an SVG data URL
+    var heartSvg = "data:image/svg+xml," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="#ff5d8f" d="M16 28S3 19.6 3 11.2C3 7.2 6 4.5 9.4 4.5c2.7 0 5 1.6 6.6 4 1.6-2.4 3.9-4 6.6-4C26 4.5 29 7.2 29 11.2 29 19.6 16 28 16 28z"/></svg>')
+    var usingImage = false
+    var heart = document.getElementById('heart')
+    heart.addEventListener('click', function () {
+      usingImage = !usingImage
+      rain.update({ images: usingImage ? [heartSvg] : [] })
+      heart.textContent = usingImage ? 'Back to petals' : 'Use an image'
+    })
+
+    document.getElementById('copy').addEventListener('click', function (e) {
+      var btn = e.currentTarget
+      function done() { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy' }, 1400) }
+      if (navigator.clipboard) navigator.clipboard.writeText('npm install sakura-rain').then(done, done)
+      else done()
+    })
+
+    setScene(scene) // honours ?scene=blossom, handy for recording the reel
+  </script>
+</body>
+</html>
