@@ -9,7 +9,7 @@ Cherry blossom petals that drift across any website. Tiny, no dependencies, work
 - Turns itself off for people who ask their device for reduced motion
 - Use the built-in petals or **your own images** (your logo, your pet, anything)
 
-> **Live demo:** _add your link here after you deploy `demo/` (GitHub Pages or Vercel)_
+> **Live demo:** https://neetikapaliwal98.github.io/sakura-rain/
 
 ## Install
 
